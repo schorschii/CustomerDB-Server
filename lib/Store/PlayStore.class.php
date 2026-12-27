@@ -2,14 +2,14 @@
 
 namespace Store;
 
-use Util\JsonWebToken as JsonWebToken;
+use Store\Util\JsonWebToken as JsonWebToken;
 
 class PlayStore {
 
 	const TOKEN_URL        = 'https://www.googleapis.com/oauth2/v4/token';
 	const PLAYSTORE_URL    = 'https://androidpublisher.googleapis.com';
 
-	const TOKEN_CACHE_PATH = '/tmp/google-token-cache.json';
+	const TOKEN_CACHE_PATH = '/tmp/google-token-cache';
 
 	private $mAuthConfig;
 
@@ -17,29 +17,40 @@ class PlayStore {
 		$this->mAuthConfig = $authConfig;
 	}
 
+	private function getTokenCachePath() {
+		// separate cache per service account, since multiple instances may run on the same server
+		return self::TOKEN_CACHE_PATH.'-'.hash('sha256', $this->mAuthConfig).'.json';
+	}
 	private function aquireAccessToken() {
 		// restore cached token
-		$tokenJson = null;
-		if(file_exists(self::TOKEN_CACHE_PATH))
-			file_get_contents(self::TOKEN_CACHE_PATH);
-		if($tokenJson) {
-			$token = json_decode($tokenJson, true);
-			if(empty($token['access_token'])
-			|| empty($token['expires_in'])
-			|| empty($token['created'])
-			|| $token['created']+$token['expires_in'] < time()) {
-				// renew token if invalid or expired
-				$token = $this->getAccessToken();
-			}
-		} else {
-			$token = $this->getAccessToken();
+		$cachePath = $this->getTokenCachePath();
+		if(is_readable($cachePath)) {
+			$token = json_decode(file_get_contents($cachePath), true);
+			// use it if valid and not (nearly) expired
+			if(!empty($token['access_token'])
+			&& !empty($token['expires_in'])
+			&& !empty($token['created'])
+			&& time() < $token['created']+$token['expires_in']-60)
+				return $token['access_token'];
 		}
-		// cache the access token
-		file_put_contents(self::TOKEN_CACHE_PATH, json_encode($token));
-		// return the token value
+		// otherwise, get and cache a new token
+		$token = $this->getAccessToken();
+		$this->cacheAccessToken($cachePath, $token);
 		return $token['access_token'];
 	}
+	private function cacheAccessToken($cachePath, $token) {
+		// tempnam() creates the file with 0600 permissions, so that other users cannot read the token
+		// rename() ensures that parallel requests never read a partially written file
+		$tmpPath = tempnam(dirname($cachePath), 'google-token-');
+		if($tmpPath === false
+		|| file_put_contents($tmpPath, json_encode($token)) === false
+		|| !rename($tmpPath, $cachePath)) {
+			error_log('Unable to write Google access token cache '.$cachePath);
+			if($tmpPath !== false && file_exists($tmpPath)) unlink($tmpPath);
+		}
+	}
 	private function getAccessToken() {
+		$creds = json_decode($this->mAuthConfig, true);
 		$jwt = JsonWebToken::generateJwt('RS256',
 			$creds['private_key'], $creds['private_key_id'], $creds['client_email'],
 			'https://www.googleapis.com/oauth2/v4/token',
@@ -47,7 +58,6 @@ class PlayStore {
 			'https://www.googleapis.com/auth/androidpublisher',
 		);
 
-		$creds = json_decode($this->mAuthConfig, true);
 		$token = $this->apiCall('POST', self::TOKEN_URL, http_build_query([
 			'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
 			'assertion' => $jwt,

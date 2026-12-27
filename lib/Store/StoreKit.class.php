@@ -2,7 +2,7 @@
 
 namespace Store;
 
-use Util\JsonWebToken as JsonWebToken;
+use Store\Util\JsonWebToken as JsonWebToken;
 
 class StoreKit {
 
