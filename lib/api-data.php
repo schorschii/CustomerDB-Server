@@ -49,7 +49,8 @@ function handleApiRequestData($srcdata) {
 		// special customers and self-hosted servers can use the sync for free
 		$paymentOk = true;
 	}
-	elseif(!empty($srcdata['params']['appstore_receipt'])) {
+	elseif(!empty($srcdata['params']['appstore_receipt'])
+	&& defined('APPSTORE_SECRET') && !empty(APPSTORE_SECRET)) {
 		// check against Apple AppStore (legacy)
 		$as = new Store\AppStore(APPSTORE_SECRET);
 		if($as->checkAppStore($srcdata['params']['appstore_receipt'], APPSTORE_PRODUCTID, true)
@@ -57,7 +58,8 @@ function handleApiRequestData($srcdata) {
 			$paymentOk = true;
 		}
 	}
-	elseif(!empty($srcdata['params']['appstore_transaction'])) {
+	elseif(!empty($srcdata['params']['appstore_transaction'])
+	&& defined('STOREKIT_ISSUER_ID') && !empty(STOREKIT_ISSUER_ID)) {
 		// check against Apple StoreKit API
 		$sk = new Store\StoreKit(STOREKIT_ISSUER_ID, STOREKIT_KEY_ID, STOREKIT_KEY);
 		if($sk->checkStoreKit(APPSTORE_BUNDLEID, $srcdata['params']['appstore_transaction'], true)
@@ -65,14 +67,19 @@ function handleApiRequestData($srcdata) {
 			$paymentOk = true;
 		}
 	}
-	elseif(!empty($srcdata['params']['playstore_token'])) {
+	elseif(!empty($srcdata['params']['playstore_token'])
+	&& defined('PLAYSTORE_AUTH') && !empty(PLAYSTORE_AUTH)) {
 		// check against Google PlayStore
 		$ps = new Store\PlayStore(PLAYSTORE_AUTH);
 		if($ps->checkPlayStore($srcdata['params']['playstore_token'], PLAYSTORE_APPID, PLAYSTORE_SKUID)) {
 			$paymentOk = true;
 		}
-	} else {
-		error_log('Got no payment info but payment is obligatory');
+	} elseif(defined('PAYPROGLOBAL_ACCOUNT') && !empty(PAYPROGLOBAL_ACCOUNT)) {
+		// check against PayProGlobal
+		$ppg = new Store\PayProGlobal(PAYPROGLOBAL_ACCOUNT, PAYPROGLOBAL_SECRET);
+		if($ppg->checkPayProGlobal($user->email, PAYPROGLOBAL_PRODUCTID)) {
+			$paymentOk = true;
+		}
 	}
 	if(!$paymentOk) {
 		$resdata['result'] = null;

@@ -45,3 +45,7 @@ const STOREKIT_KEY_ID    = 'ABCDEFGHIJ';
 const STOREKIT_KEY       = '-----BEGIN PRIVATE KEY-----
 .....
 -----END PRIVATE KEY-----';
+
+const PAYPROGLOBAL_ACCOUNT   = '';
+const PAYPROGLOBAL_SECRET    = '';
+const PAYPROGLOBAL_PRODUCTID = 1234;
